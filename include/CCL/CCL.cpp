@@ -98,6 +98,17 @@ namespace CANalyzerCANoeCLibrary
 
   #pragma endregion
 
+  VIAService* cclGetVIAService()
+  {
+    return gVIAService;
+  }
+  VIACan* cclGetCanBus(uint8_t channel) {
+    if (channel > cMaxChannel) {
+      return nullptr;
+    }
+    return gCanBusContext[channel].mBus;
+  }
+
   #pragma region State
 
   // ============================================================================
