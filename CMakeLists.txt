@@ -32,8 +32,10 @@ target_include_directories(general_comp PUBLIC ${INCLUDE_DIRS})
 add_library(CaplUtils SHARED
         ${defFile}
         main.cpp
-        include/CCL/CCL.cpp
         $<TARGET_OBJECTS:general_comp>
+        include/CCL/CCL.cpp
+        src/utils/send_can_msg.cpp
+        src/utils/capl_function_callback.cpp
         export_table.cpp
 )
 target_include_directories(CaplUtils PUBLIC ${INCLUDE_DIRS})

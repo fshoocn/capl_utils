@@ -3,6 +3,7 @@
 
 #include "CCL/cdll.h"
 #include "src/crypto/crypto_capl_exports.h"
+#include "src/utils/send_can_msg.h"
 //
 // Created by fanshuhua on 2026/6/4.
 //
@@ -39,6 +40,7 @@ CAPLEXPORT CAPL_DLL_INFO5* CAPLCDECL caplDllGetTable5(void)
     // 在此列表中添加更多源 vector 即可自动合并
     static std::vector<CAPL_DLL_INFO5> merged = BuildMergedTable({
         &Crypto_Export_List,
+        &Send_Can_Msg_Export_List,
         // 如需添加新模块，在此追加 &XxxExportList
     });
     return merged.data();
