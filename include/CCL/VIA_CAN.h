@@ -443,8 +443,8 @@ public:
    // Create a handle for a "TP channel" that provides hardware-based separation time for CAN messages
    VIASTDDECL CreateHWBasedSTminHandle(VIAChannel channel, //[IN] CAN channel
      uint32   id,                                          //[IN] CAN id
-     int32    extension,                                   //[IN] address extension byseparation time to use, inte, or -1 if not used
-     uint32   STmin_us,                                    //[IN]  ï¿½s
+     int32    extension,                                   //[IN] address extension byte, or -1 if not used
+     uint32   STmin_us,                                    //[IN] separation time to use, in µs
      uint32*  pHandleOut) = 0;                             //[OUT] handle
    // Release handle created with CreateHWBasedSTminHandle
    VIASTDDECL ReleaseHWBasedSTminHandle(VIAChannel channel, //[IN] CAN channel
