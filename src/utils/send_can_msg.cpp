@@ -1,4 +1,4 @@
-//
+﻿//
 // Created by fanshuhua on 2026/6/5.
 //
 
@@ -13,6 +13,9 @@
 #include "CCL/CCL.h"
 #include "CCL/CCL_Internal.h"
 #include "CCL/VIA_CAN.h"
+
+using CaplUtils::checkCaplFuncParams;
+using CaplUtils::getCaplFunc;
 
 const std::vector<CAPL_DLL_INFO5> Send_Can_Msg_Export_List = {
     {"SendCanMsg_AddMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsg), CAPL_CONTEXT_ALL,
