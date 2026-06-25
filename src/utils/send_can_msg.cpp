@@ -6,7 +6,7 @@
 
 #include <cmath>
 #include <map>
-#include <string>
+#include <ranges>
 
 #include "capl_function_callback.h"
 #include "error_code.h"
@@ -22,9 +22,13 @@ const std::vector<CAPL_DLL_INFO5> Send_Can_Msg_Export_List = {
      "SendCanMsg", "添加一个周期报文，周期最小支持0.1ms，大于0表示添加成功", 'L', 8, "bdbbbBbF", "\000\000\000\000\000\001\000\000",
 {"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
-    {"SendCanMsg_AddMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsg), CAPL_CONTEXT_ALL,
-"SendCanMsg", "添加一个周期报文, 但不进行发送，处于Paused状态，周期最小支持0.1ms，大于0表示添加成功", 'L', 8, "bdbbbBbF", "\000\000\000\000\000\001\000\000",
-{"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
+    {"SendCanMsg_RegisterMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_RegisterMsg), CAPL_CONTEXT_ALL,
+"SendCanMsg", "仅注册报文，不创建定时器，由调用方自行控制发送时机，大于0表示添加成功", 'L', 7, "bdbbbBb", "\000\000\000\000\000\001\000",
+{"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength"}, CAPL_FUNCTION_FLAG_DEFAULT},
+
+    {"SendCanMsg_SendOnce", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_SendOnce), CAPL_CONTEXT_ALL,
+"SendCanMsg", "手动发送一次指定报文，会触发全局和单条报文的前置回调", 'L', 1, "D", "\000",
+{"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_AddMsgWithCount", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCount), CAPL_CONTEXT_ALL,
  "SendCanMsg", "添加一个报文，并发送指定次数，发送完成后会进入暂停(Paused)状态", 'L', 9, "bdbbbBbFd", "\000\000\000\000\000\001\000\000\000",
@@ -112,7 +116,7 @@ namespace SendCanMsg {
         // Prepare the parameters for the call stack of CAPL. The stack grows
         // from top to down, so the first parameter in the parameter list is the last
         // one in memory. CAPL uses also a 32 bit alignment for the parameters.
-        // Arrays uses a 8 byte (64 bit DLL: 12 byte) on the stack, 4 Bytes for the number of element,
+        // Arrays uses an 8 byte (64 bit DLL: 12 byte) on the stack, 4 Bytes for the number of element,
         // and 4 bytes (64 bit DLL: 8 byte) for the pointer to the array
         uint32 numberOfDatabytes = 64;
         #ifdef _WIN64
@@ -182,21 +186,79 @@ namespace SendCanMsg {
         }
     }
 
+    // ─── 内部公共逻辑 ─────────────────────────────────────────────────────────
+
+    static int32_t registerMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF,
+        bool isBRS, const uint8_t* data, uint8_t dataLength) {
+        if (channel > 32 || dataLength > 64) {
+            return CAPL_UTILS_INVALID_PARAMETER;
+        }
+        if (gMsgMap.contains(identifier)) {
+            return CAPL_UTILS_MSG_ALREADY_EXISTS;
+        }
+
+        CanMsg can_msg;
+        can_msg.channel = channel;
+        can_msg.identifier = identifier;
+        can_msg.dataLength = dataLength;
+        can_msg.period_ns = 0;
+        can_msg.timer_id = -1;
+        can_msg.state = MsgState::Paused;
+        can_msg.remaining_count = 0;
+
+        can_msg.flags = (
+            isRTR ? kVIA_CAN_RemoteFrame : 0) |
+            (isFDF ? kVIA_CAN_EDL : 0) |
+            (isBRS ? kVIA_CAN_BRS : 0);
+
+        if (data && dataLength > 0) {
+            memcpy(can_msg.data, data, dataLength);
+        }
+
+        gMsgMap[identifier] = can_msg;
+        return CAPL_UTILS_SUCCESS;
+    }
+
+    // ─── 仅注册（不创建定时器）─────────────────────────────────────────────────
+
+    int32_t CAPLPASCAL SendCanMsg_RegisterMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF,
+        bool isBRS, const uint8_t* data, uint8_t dataLength) {
+        return registerMsg(channel, identifier, isRTR, isFDF, isBRS, data, dataLength);
+    }
+
+    int32_t CAPLPASCAL SendCanMsg_SendOnce(uint32_t identifier) {
+        auto it = gMsgMap.find(identifier);
+        if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
+        return send(it->second);
+    }
+
+    // ─── 添加（周期） ─────────────────────────────────────────────────────────
+
     int32_t CAPLPASCAL SendCanMsg_AddMsgWithCycle(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS,
         const uint8_t *data, uint8_t dataLength, double period_ms) {
         cclPrintf("SendCanMsg_AddMsgWithCycle called with channel=%d, identifier=0x%X, isRTR=%d, isFDF=%d, isBRS=%d, dataLength=%d, period_ms=%.2f",
             channel, identifier, isRTR, isFDF, isBRS, dataLength, period_ms);
-        // 验证参数
-        if (channel > 32 || dataLength > 64 || !std::isfinite(period_ms)) {
-            return CAPL_UTILS_INVALID_PARAMETER;
-        }
-        int32_t result = SendCanMsg_AddMsg(channel, identifier, isRTR, isFDF, isBRS, data, dataLength, period_ms);
+        if (!std::isfinite(period_ms)) return CAPL_UTILS_INVALID_PARAMETER;
+
+        int32_t result = registerMsg(channel, identifier, isRTR, isFDF, isBRS, data, dataLength);
         if (result != CAPL_UTILS_SUCCESS) return result;
 
-        // 启动定时器
-        cclTimerSet(gMsgMap[identifier].timer_id, gMsgMap[identifier].period_ns);
+        // 创建定时器并启动
+        int32_t timerID = cclTimerCreate(timer_callback);
+        if (timerID < 0) {
+            gMsgMap.erase(identifier);
+            return CAPL_UTILS_TIMER_CREATE_FAILED;
+        }
 
-        return CAPL_UTILS_SUCCESS; // 成功
+        CanMsg& msg = gMsgMap[identifier];
+        msg.timer_id = timerID;
+        msg.period_ns = PeriodMsToNs(period_ms);
+        msg.state = MsgState::Running;
+        msg.remaining_count = -1; // 无限发送
+        gTimerToMsgIdMap[timerID] = identifier;
+
+        cclTimerSet(timerID, msg.period_ns);
+        return CAPL_UTILS_SUCCESS;
     }
 
 
@@ -228,7 +290,7 @@ namespace SendCanMsg {
     // ─── 查询 ───────────────────────────────────────────────────────────────
 
     bool CAPLPASCAL SendCanMsg_HasMsg(uint32_t identifier) {
-        return gMsgMap.find(identifier) != gMsgMap.end();
+        return gMsgMap.contains(identifier);
     }
 
     // ─── 添加（指定次数） ────────────────────────────────────────────────────
@@ -239,48 +301,6 @@ namespace SendCanMsg {
         int32_t result = SendCanMsg_AddMsgWithCycle(channel, identifier, isRTR, isFDF, isBRS, data, dataLength, period_ms);
         if (result != CAPL_UTILS_SUCCESS) return result;
         gMsgMap[identifier].remaining_count = count;
-        return CAPL_UTILS_SUCCESS;
-    }
-
-    //
-    int32_t CAPLPASCAL SendCanMsg_AddMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF,
-        bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms) {
-        // 检查是否已存在
-        if (gMsgMap.find(identifier) != gMsgMap.end()) {
-            return CAPL_UTILS_MSG_ALREADY_EXISTS;
-        }
-
-        // 创建定时器
-        int32_t timerID = cclTimerCreate(timer_callback);
-        if (timerID < 0) {
-            return CAPL_UTILS_TIMER_CREATE_FAILED;
-        }
-
-        // 构建报文
-        CanMsg can_msg;
-        can_msg.channel = channel;
-        can_msg.identifier = identifier;
-        can_msg.dataLength = dataLength;
-        can_msg.period_ns = PeriodMsToNs(period_ms);
-        can_msg.timer_id = timerID;
-        can_msg.state = MsgState::Running;
-        can_msg.remaining_count = -1; // 无限发送
-
-        // 设置标志和数据
-        can_msg.flags = (
-            isRTR ? kVIA_CAN_RemoteFrame : 0) |
-            (isFDF ? kVIA_CAN_EDL : 0) |
-            (isBRS ? kVIA_CAN_BRS : 0);
-
-        if (data && dataLength > 0) {
-            memcpy(can_msg.data, data, dataLength);
-        }
-        // cclPrintf("Added periodic message: ID=0x%X, Channel=%d, Period=%.2fms, DataLength=%d", identifier, channel, cclTimeMilliseconds(period_ms), dataLength);
-
-        // 保存到容器
-        gMsgMap[identifier] = can_msg;
-        gTimerToMsgIdMap[timerID] = identifier;
-
         return CAPL_UTILS_SUCCESS;
     }
 
@@ -384,8 +404,10 @@ namespace SendCanMsg {
         auto it = gMsgMap.find(identifier);
         if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
         CanMsg& msg = it->second;
-        cclTimerCancel(msg.timer_id);
-        gTimerToMsgIdMap.erase(msg.timer_id);
+        if (msg.timer_id >= 0) {
+            cclTimerCancel(msg.timer_id);
+            gTimerToMsgIdMap.erase(msg.timer_id);
+        }
         if (msg.capl_callback != nullptr) {
             VIANode* node = nullptr;
             CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
@@ -398,8 +420,8 @@ namespace SendCanMsg {
     int32_t CAPLPASCAL SendCanMsg_RemoveAll() {
         VIANode* node = nullptr;
         CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
-        for (auto& [id, msg] : gMsgMap) {
-            cclTimerCancel(msg.timer_id);
+        for (const auto &msg: gMsgMap | std::views::values) {
+            if (msg.timer_id >= 0) cclTimerCancel(msg.timer_id);
             if (msg.capl_callback != nullptr && node != nullptr) {
                 node->ReleaseCaplFunction(msg.capl_callback);
             }
@@ -410,14 +432,14 @@ namespace SendCanMsg {
     }
 
     int32_t CAPLPASCAL SendCanMsg_PausedAll() {
-        for (auto& [id, msg] : gMsgMap) {
+        for (auto &msg: gMsgMap | std::views::values) {
             msg.state = MsgState::Paused;
         }
         return CAPL_UTILS_SUCCESS;
     }
 
     int32_t CAPLPASCAL SendCanMsg_ResumeAll() {
-        for (auto& [id, msg] : gMsgMap) {
+        for (auto &msg: gMsgMap | std::views::values) {
             if (msg.state == MsgState::Paused && msg.remaining_count != 0) {
                 msg.state = MsgState::Running;
                 // 定时器已停止（state非Running时未续定），需要重新触发
