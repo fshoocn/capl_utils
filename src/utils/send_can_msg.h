@@ -45,6 +45,8 @@ namespace SendCanMsg {
     bool CAPLPASCAL SendCanMsg_HasMsg(uint32_t identifier);
     // 以指定周期发送某条报文指定次数
     int32_t CAPLPASCAL SendCanMsg_AddMsgWithCount(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms, uint32_t count);
+    // 仅添加一条报文，不进行发送，报文处于Paused状态
+    int32_t CAPLPASCAL SendCanMsg_AddMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms);
 
     // 修改一个已存在的周期性报文
     int32_t CAPLPASCAL SendCanMsg_UpdateMsg(uint32_t identifier, bool isRTR, bool isFDF, bool isBRS, const uint8_t* data, uint8_t dataLength);

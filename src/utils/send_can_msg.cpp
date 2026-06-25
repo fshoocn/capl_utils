@@ -20,15 +20,19 @@ using CaplUtils::getCaplFunc;
 const std::vector<CAPL_DLL_INFO5> Send_Can_Msg_Export_List = {
     {"SendCanMsg_AddMsgWithCycle", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCycle), CAPL_CONTEXT_ALL,
      "SendCanMsg", "添加一个周期报文，周期最小支持0.1ms，大于0表示添加成功", 'L', 8, "bdbbbBbF", "\000\000\000\000\000\001\000\000",
-     {"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
+{"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
+
+    {"SendCanMsg_AddMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsg), CAPL_CONTEXT_ALL,
+"SendCanMsg", "添加一个周期报文, 但不进行发送，处于Paused状态，周期最小支持0.1ms，大于0表示添加成功", 'L', 8, "bdbbbBbF", "\000\000\000\000\000\001\000\000",
+{"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
+
+    {"SendCanMsg_AddMsgWithCount", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCount), CAPL_CONTEXT_ALL,
+ "SendCanMsg", "添加一个报文，并发送指定次数，发送完成后会进入暂停(Paused)状态", 'L', 9, "bdbbbBbFd", "\000\000\000\000\000\001\000\000\000",
+ {"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms", "count"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_HasMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_HasMsg), CAPL_CONTEXT_ALL,
      "SendCanMsg", "查询某个ID的报文是否存在，大于0表示存在", 'L', 1, "D", "\000",
      {"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
-
-    {"SendCanMsg_AddMsgWithCount", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCount), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "添加一个报文，并发送指定次数，发送完成后会进入stop状态", 'L', 9, "bdbbbBbFd", "\000\000\000\000\000\001\000\000\000",
-     {"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms", "count"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdateMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdateMsg), CAPL_CONTEXT_ALL,
      "SendCanMsg", "更新报文信息", 'L', 6, "ddddBb", "\000\000\000\000\001\000",
@@ -186,45 +190,11 @@ namespace SendCanMsg {
         if (channel > 32 || dataLength > 64 || !std::isfinite(period_ms)) {
             return CAPL_UTILS_INVALID_PARAMETER;
         }
-
-        // 检查是否已存在
-        if (gMsgMap.find(identifier) != gMsgMap.end()) {
-            return CAPL_UTILS_MSG_ALREADY_EXISTS;
-        }
-
-        // 创建定时器
-        int32_t timerID = cclTimerCreate(timer_callback);
-        if (timerID < 0) {
-            return CAPL_UTILS_TIMER_CREATE_FAILED;
-        }
-
-        // 构建报文
-        CanMsg can_msg;
-        can_msg.channel = channel;
-        can_msg.identifier = identifier;
-        can_msg.dataLength = dataLength;
-        can_msg.period_ns = PeriodMsToNs(period_ms);
-        can_msg.timer_id = timerID;
-        can_msg.state = MsgState::Running;
-        can_msg.remaining_count = -1; // 无限发送
-
-        // 设置标志和数据
-        can_msg.flags = (
-            isRTR ? kVIA_CAN_RemoteFrame : 0) |
-            (isFDF ? kVIA_CAN_EDL : 0) |
-            (isBRS ? kVIA_CAN_BRS : 0);
-
-        if (data && dataLength > 0) {
-            memcpy(can_msg.data, data, dataLength);
-        }
-        // cclPrintf("Added periodic message: ID=0x%X, Channel=%d, Period=%.2fms, DataLength=%d", identifier, channel, cclTimeMilliseconds(period_ms), dataLength);
-
-        // 保存到容器
-        gMsgMap[identifier] = can_msg;
-        gTimerToMsgIdMap[timerID] = identifier;
+        int32_t result = SendCanMsg_AddMsg(channel, identifier, isRTR, isFDF, isBRS, data, dataLength, period_ms);
+        if (result != CAPL_UTILS_SUCCESS) return result;
 
         // 启动定时器
-        cclTimerSet(timerID, can_msg.period_ns);
+        cclTimerSet(gMsgMap[identifier].timer_id, gMsgMap[identifier].period_ns);
 
         return CAPL_UTILS_SUCCESS; // 成功
     }
@@ -269,6 +239,48 @@ namespace SendCanMsg {
         int32_t result = SendCanMsg_AddMsgWithCycle(channel, identifier, isRTR, isFDF, isBRS, data, dataLength, period_ms);
         if (result != CAPL_UTILS_SUCCESS) return result;
         gMsgMap[identifier].remaining_count = count;
+        return CAPL_UTILS_SUCCESS;
+    }
+
+    //
+    int32_t CAPLPASCAL SendCanMsg_AddMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF,
+        bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms) {
+        // 检查是否已存在
+        if (gMsgMap.find(identifier) != gMsgMap.end()) {
+            return CAPL_UTILS_MSG_ALREADY_EXISTS;
+        }
+
+        // 创建定时器
+        int32_t timerID = cclTimerCreate(timer_callback);
+        if (timerID < 0) {
+            return CAPL_UTILS_TIMER_CREATE_FAILED;
+        }
+
+        // 构建报文
+        CanMsg can_msg;
+        can_msg.channel = channel;
+        can_msg.identifier = identifier;
+        can_msg.dataLength = dataLength;
+        can_msg.period_ns = PeriodMsToNs(period_ms);
+        can_msg.timer_id = timerID;
+        can_msg.state = MsgState::Running;
+        can_msg.remaining_count = -1; // 无限发送
+
+        // 设置标志和数据
+        can_msg.flags = (
+            isRTR ? kVIA_CAN_RemoteFrame : 0) |
+            (isFDF ? kVIA_CAN_EDL : 0) |
+            (isBRS ? kVIA_CAN_BRS : 0);
+
+        if (data && dataLength > 0) {
+            memcpy(can_msg.data, data, dataLength);
+        }
+        // cclPrintf("Added periodic message: ID=0x%X, Channel=%d, Period=%.2fms, DataLength=%d", identifier, channel, cclTimeMilliseconds(period_ms), dataLength);
+
+        // 保存到容器
+        gMsgMap[identifier] = can_msg;
+        gTimerToMsgIdMap[timerID] = identifier;
+
         return CAPL_UTILS_SUCCESS;
     }
 
