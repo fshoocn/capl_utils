@@ -45,6 +45,8 @@ file(GLOB_RECURSE LIB_FILES
         "lib/**/*.lib"
 )
 if (MSVC)
+    # 源文件使用 UTF-8 编码，避免中文注释导致 C4819 警告和解析失败
+    add_compile_options(/utf-8)
     # 与 cryptlib_win32_mt.lib 对齐: Release=/MT, Debug=/MTd
     set_property(TARGET general_comp PROPERTY
             MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

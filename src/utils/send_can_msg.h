@@ -17,7 +17,6 @@ namespace SendCanMsg {
     enum class MsgState : uint8_t {
         Running,
         Paused,
-        Stopped
     };
 
     struct CanMsg {
@@ -41,7 +40,7 @@ namespace SendCanMsg {
     };
 
     // 添加一条周期报文发送任务，支持0.1ms
-    int32_t CAPLPASCAL SendCanMsg_AddMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms);
+    int32_t CAPLPASCAL SendCanMsg_AddMsgWithCycle(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms);
     // 查询某个id的报文是否存在
     bool CAPLPASCAL SendCanMsg_HasMsg(uint32_t identifier);
     // 以指定周期发送某条报文指定次数
@@ -72,7 +71,7 @@ namespace SendCanMsg {
     // 删除所有周期性报文
     int32_t CAPLPASCAL SendCanMsg_RemoveAll();
     // 停止所有报文的发送
-    int32_t CAPLPASCAL SendCanMsg_StopAll();
+    int32_t CAPLPASCAL SendCanMsg_PausedAll();
     // 恢复所有报文的发送
     int32_t CAPLPASCAL SendCanMsg_ResumeAll();
     // 暂停单条报文

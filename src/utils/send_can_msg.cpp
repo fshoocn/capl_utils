@@ -18,76 +18,76 @@ using CaplUtils::checkCaplFuncParams;
 using CaplUtils::getCaplFunc;
 
 const std::vector<CAPL_DLL_INFO5> Send_Can_Msg_Export_List = {
-    {"SendCanMsg_AddMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsg), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Add periodic CAN/CANFD message", 'L', 8, "bdbbbBbF", "\000\000\000\000\000\001\000\000",
+    {"SendCanMsg_AddMsgWithCycle", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCycle), CAPL_CONTEXT_ALL,
+     "SendCanMsg", "添加一个周期报文，周期最小支持0.1ms，大于0表示添加成功", 'L', 8, "bdbbbBbF", "\000\000\000\000\000\001\000\000",
      {"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_HasMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_HasMsg), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Check whether message id exists", 'L', 1, "D", "\000",
+     "SendCanMsg", "查询某个ID的报文是否存在，大于0表示存在", 'L', 1, "D", "\000",
      {"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_AddMsgWithCount", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCount), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Add periodic message with send count", 'L', 9, "bdbbbBbFd", "\000\000\000\000\000\001\000\000\000",
+     "SendCanMsg", "添加一个报文，并发送指定次数，发送完成后会进入stop状态", 'L', 9, "bdbbbBbFd", "\000\000\000\000\000\001\000\000\000",
      {"channel", "identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength", "period_ms", "count"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdateMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdateMsg), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Update message flags and payload", 'L', 6, "ddddBb", "\000\000\000\000\001\000",
+     "SendCanMsg", "更新报文信息", 'L', 6, "ddddBb", "\000\000\000\000\001\000",
      {"identifier", "isRTR", "isFDF", "isBRS", "data", "dataLength"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdatePeriod", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdatePeriod), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Update periodic interval", 'L', 2, "dF", "\000\000",
+     "SendCanMsg", "更新报文周期,并将报文状态改为running", 'L', 2, "dF", "\000\000",
      {"identifier", "period_ms"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdateData", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdateData), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Update payload bytes", 'L', 3, "DBb", "\000\001\000",
+     "SendCanMsg", "更新报文数据信息", 'L', 3, "DBb", "\000\001\000",
      {"identifier", "data", "dataLength"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdateDataByte", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdateDataByte), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Update one payload byte", 'L', 3, "DDD", "\000\000\000",
+     "SendCanMsg", "更新报文中指定的某个字节", 'L', 3, "DDD", "\000\000\000",
      {"identifier", "index", "value"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdateFDF", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdateFDF), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Update FDF flag", 'L', 2, "DD", "\000\000",
+     "SendCanMsg", "更新FDF标志位", 'L', 2, "DD", "\000\000",
      {"identifier", "isFDF"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_UpdateBRS", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_UpdateBRS), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Update BRS flag", 'L', 2, "DD", "\000\000",
+     "SendCanMsg", "更新BRS标志位", 'L', 2, "DD", "\000\000",
      {"identifier", "isBRS"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_SetPreSendGlobalCallback", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_SetPreSendGlobalCallback), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Set pre-send global callback", 'L', 1, "C", "\001",
+     "SendCanMsg", "设置全局发送前置回调，DLL会在CAPL中找到对应函数，然后传入报文id和data，参数类型为dword和byte[]", 'L', 1, "C", "\001",
      {"callback_func_name"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_SetMsgCallback", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_SetMsgCallback), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Set callback for message id", 'L', 2, "DC", "\000\001",
+     "SendCanMsg", "设置单条报文的前置回调，传入报文id和data，参数类型为dword和byte[]，与通用回调的执行顺序是先执行通用再执行单条报文回调", 'L', 2, "DC", "\000\001",
      {"identifier", "callback_func_name"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_ClearMsgCallback", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_ClearMsgCallback), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Clear callback for message id", 'L', 1, "D", "\000",
+     "SendCanMsg", "删除某个报文的前置回调", 'L', 1, "D", "\000",
      {"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_RemoveMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_RemoveMsg), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Remove one periodic message", 'L', 1, "D", "\000",
+     "SendCanMsg", "删除某个报文", 'L', 1, "D", "\000",
      {"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_RemoveAll", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_RemoveAll), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Remove all periodic messages", 'L', 0, "", "",
+     "SendCanMsg", "删除所有报文", 'L', 0, "", "",
      {}, CAPL_FUNCTION_FLAG_DEFAULT},
 
-    {"SendCanMsg_StopAll", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_StopAll), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Stop all periodic messages", 'L', 0, "", "",
+    {"SendCanMsg_PausedAll", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_PausedAll), CAPL_CONTEXT_ALL,
+     "SendCanMsg", "暂停所有报文", 'L', 0, "", "",
      {}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_ResumeAll", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_ResumeAll), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Resume all periodic messages", 'L', 0, "", "",
+     "SendCanMsg", "恢复所有报文", 'L', 0, "", "",
      {}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_PauseMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_PauseMsg), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Pause one periodic message", 'L', 1, "D", "\000",
+     "SendCanMsg", "暂停单条报文", 'L', 1, "D", "\000",
      {"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
 
     {"SendCanMsg_ResumeMsg", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_ResumeMsg), CAPL_CONTEXT_ALL,
-     "SendCanMsg", "Resume one periodic message", 'L', 1, "D", "\000",
+     "SendCanMsg", "恢复单条报文", 'L', 1, "D", "\000",
      {"identifier"}, CAPL_FUNCTION_FLAG_DEFAULT},
 };
 
@@ -171,16 +171,16 @@ namespace SendCanMsg {
         // 若发送次数为0，则结束发送，否则继续设定定时器
         if (can_msg.remaining_count == 0) {
             cclTimerCancel(timerID);
-            can_msg.state = MsgState::Stopped;
+            can_msg.state = MsgState::Paused;
         } else {
             // 重新设定定时器，继续下一次发送
             cclTimerSet(timerID, can_msg.period_ns);
         }
     }
 
-    int32_t CAPLPASCAL SendCanMsg_AddMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS,
+    int32_t CAPLPASCAL SendCanMsg_AddMsgWithCycle(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS,
         const uint8_t *data, uint8_t dataLength, double period_ms) {
-        cclPrintf("SendCanMsg_AddMsg called with channel=%d, identifier=0x%X, isRTR=%d, isFDF=%d, isBRS=%d, dataLength=%d, period_ms=%.2f",
+        cclPrintf("SendCanMsg_AddMsgWithCycle called with channel=%d, identifier=0x%X, isRTR=%d, isFDF=%d, isBRS=%d, dataLength=%d, period_ms=%.2f",
             channel, identifier, isRTR, isFDF, isBRS, dataLength, period_ms);
         // 验证参数
         if (channel > 32 || dataLength > 64 || !std::isfinite(period_ms)) {
@@ -266,7 +266,7 @@ namespace SendCanMsg {
     int32_t CAPLPASCAL SendCanMsg_AddMsgWithCount(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF,
         bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms, uint32_t count) {
         if (count == 0) return CAPL_UTILS_INVALID_PARAMETER;
-        int32_t result = SendCanMsg_AddMsg(channel, identifier, isRTR, isFDF, isBRS, data, dataLength, period_ms);
+        int32_t result = SendCanMsg_AddMsgWithCycle(channel, identifier, isRTR, isFDF, isBRS, data, dataLength, period_ms);
         if (result != CAPL_UTILS_SUCCESS) return result;
         gMsgMap[identifier].remaining_count = count;
         return CAPL_UTILS_SUCCESS;
@@ -293,6 +293,7 @@ namespace SendCanMsg {
         if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
         if (!std::isfinite(period_ms)) return CAPL_UTILS_INVALID_PARAMETER;
         it->second.period_ns = PeriodMsToNs(period_ms);
+        it->second.state = MsgState::Running;
         // 立即以新周期重新触发定时器
         cclTimerCancel(it->second.timer_id);
         cclTimerSet(it->second.timer_id, it->second.period_ns);
@@ -396,19 +397,19 @@ namespace SendCanMsg {
         return CAPL_UTILS_SUCCESS;
     }
 
-    int32_t CAPLPASCAL SendCanMsg_StopAll() {
+    int32_t CAPLPASCAL SendCanMsg_PausedAll() {
         for (auto& [id, msg] : gMsgMap) {
-            msg.state = MsgState::Stopped;
+            msg.state = MsgState::Paused;
         }
         return CAPL_UTILS_SUCCESS;
     }
 
     int32_t CAPLPASCAL SendCanMsg_ResumeAll() {
         for (auto& [id, msg] : gMsgMap) {
-            if (msg.state != MsgState::Running) {
+            if (msg.state == MsgState::Paused && msg.remaining_count != 0) {
                 msg.state = MsgState::Running;
                 // 定时器已停止（state非Running时未续定），需要重新触发
-                cclTimerSet(msg.timer_id, msg.period_ns);
+                if (msg.period_ns > 0 ) {cclTimerSet(msg.timer_id, msg.period_ns);}
             }
         }
         return CAPL_UTILS_SUCCESS;
@@ -426,10 +427,10 @@ namespace SendCanMsg {
     int32_t CAPLPASCAL SendCanMsg_ResumeMsg(uint32_t identifier) {
         auto it = gMsgMap.find(identifier);
         if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
-        if (it->second.state == MsgState::Paused) {
+        if (it->second.state == MsgState::Paused && it->second.remaining_count != 0) {
             it->second.state = MsgState::Running;
             // 定时器因 Paused 时 early-return 而已停止，需重新触发
-            cclTimerSet(it->second.timer_id, it->second.period_ns);
+            if (it->second.period_ns > 0 ) {cclTimerSet(it->second.timer_id, it->second.period_ns);}
         }
         return CAPL_UTILS_SUCCESS;
     }
