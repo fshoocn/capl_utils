@@ -327,7 +327,15 @@ namespace SendCanMsg {
         it->second.period_ns = PeriodMsToNs(period_ms);
         it->second.state = MsgState::Running;
         // 立即以新周期重新触发定时器
-        cclTimerCancel(it->second.timer_id);
+        if (it->second.timer_id < 0) {
+            it->second.timer_id = cclTimerCreate(timer_callback);
+            if (it->second.timer_id < 0) {
+                return CAPL_UTILS_TIMER_CREATE_FAILED;
+            }
+            gTimerToMsgIdMap[it->second.timer_id] = identifier;
+        }else {
+            cclTimerCancel(it->second.timer_id);
+        }
         cclTimerSet(it->second.timer_id, it->second.period_ns);
         return CAPL_UTILS_SUCCESS;
     }
