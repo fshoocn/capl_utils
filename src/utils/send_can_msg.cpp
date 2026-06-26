@@ -10,6 +10,7 @@
 
 #include "capl_function_callback.h"
 #include "error_code.h"
+#include "event_dispatcher.h"
 #include "CCL/CCL.h"
 #include "CCL/CCL_Internal.h"
 #include "CCL/VIA_CAN.h"
@@ -136,7 +137,7 @@ namespace SendCanMsg {
         capl_callback->Call( &result, params);
     }
 
-    int32_t send(CanMsg& can_msg) {
+    static int32_t send(CanMsg& can_msg) {
         VIACan *canBus = CANalyzerCANoeCLibrary::cclGetCanBus(can_msg.channel);
         if (!canBus) {
             return CAPL_UTILS_INVALID_CHANNEL;
@@ -158,7 +159,7 @@ namespace SendCanMsg {
         return CAPL_UTILS_SUCCESS;
     }
     // 周期发送定时回调函数
-    void timer_callback(int64_t time, int32_t timerID) {
+    static void timer_callback(int64_t time, int32_t timerID) {
         const auto timer_id_it = gTimerToMsgIdMap.find(timerID);
         if (timer_id_it == gTimerToMsgIdMap.end()) {
             return;
@@ -234,6 +235,28 @@ namespace SendCanMsg {
 
     // ─── 添加（周期） ─────────────────────────────────────────────────────────
 
+    int32_t BindWithCycle(uint32_t identifier, double period_ms) {
+        if (!std::isfinite(period_ms) || period_ms <= 0)
+            return CAPL_UTILS_INVALID_PARAMETER;
+        auto it = gMsgMap.find(identifier);
+        if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
+        CanMsg& msg = it->second;
+        // 如果已有定时器，先取消
+        if (msg.timer_id >= 0) {
+            cclTimerCancel(msg.timer_id);
+            gTimerToMsgIdMap.erase(msg.timer_id);
+        }
+        int32_t timerID = cclTimerCreate(timer_callback);
+        if (timerID < 0) return CAPL_UTILS_TIMER_CREATE_FAILED;
+        msg.timer_id = timerID;
+        msg.period_ns = PeriodMsToNs(period_ms);
+        msg.state = MsgState::Running;
+        msg.remaining_count = -1; // 无限发送
+        gTimerToMsgIdMap[timerID] = identifier;
+        cclTimerSet(timerID, msg.period_ns);
+        return CAPL_UTILS_SUCCESS;
+    }
+
     int32_t CAPLPASCAL SendCanMsg_AddMsgWithCycle(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS,
         const uint8_t *data, uint8_t dataLength, double period_ms) {
         cclPrintf("SendCanMsg_AddMsgWithCycle called with channel=%d, identifier=0x%X, isRTR=%d, isFDF=%d, isBRS=%d, dataLength=%d, period_ms=%.2f",
@@ -243,21 +266,11 @@ namespace SendCanMsg {
         int32_t result = registerMsg(channel, identifier, isRTR, isFDF, isBRS, data, dataLength);
         if (result != CAPL_UTILS_SUCCESS) return result;
 
-        // 创建定时器并启动
-        int32_t timerID = cclTimerCreate(timer_callback);
-        if (timerID < 0) {
+        result = BindWithCycle(identifier, period_ms);
+        if (result != CAPL_UTILS_SUCCESS) {
             gMsgMap.erase(identifier);
-            return CAPL_UTILS_TIMER_CREATE_FAILED;
+            return result;
         }
-
-        CanMsg& msg = gMsgMap[identifier];
-        msg.timer_id = timerID;
-        msg.period_ns = PeriodMsToNs(period_ms);
-        msg.state = MsgState::Running;
-        msg.remaining_count = -1; // 无限发送
-        gTimerToMsgIdMap[timerID] = identifier;
-
-        cclTimerSet(timerID, msg.period_ns);
         return CAPL_UTILS_SUCCESS;
     }
 
@@ -411,6 +424,8 @@ namespace SendCanMsg {
     int32_t CAPLPASCAL SendCanMsg_RemoveMsg(uint32_t identifier) {
         auto it = gMsgMap.find(identifier);
         if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
+        // 广播删除前事件（此时任务仍存在，监听者可访问数据）
+        dispatchEvent(AppEvent::SendTaskRemoving, SendTaskRemovingEvent{identifier});
         CanMsg& msg = it->second;
         if (msg.timer_id >= 0) {
             cclTimerCancel(msg.timer_id);
@@ -426,6 +441,10 @@ namespace SendCanMsg {
     }
 
     int32_t CAPLPASCAL SendCanMsg_RemoveAll() {
+        // 广播删除前事件（此时所有任务仍存在）
+        for (const auto& [id, msg] : gMsgMap) {
+            dispatchEvent(AppEvent::SendTaskRemoving, SendTaskRemovingEvent{id});
+        }
         VIANode* node = nullptr;
         CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
         for (const auto &msg: gMsgMap | std::views::values) {

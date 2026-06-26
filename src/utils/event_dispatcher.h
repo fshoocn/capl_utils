@@ -29,6 +29,7 @@ enum class AppEvent {
     MeasurementStop,        // 工程停止
     DllUnload,              // DLL 即将卸载
     CanMessageReceived,     // 收到 CAN 报文
+    SendTaskRemoving,       // 发送任务即将被删除（同步广播，此时任务仍存在）
 };
 
 // ============================================================================
@@ -49,6 +50,16 @@ struct CanMsgEvent {
     uint8_t  data[64];
 };
 
+/**
+ * @brief 发送任务删除事件数据
+ *
+ * 由 SendCanMsg::RemoveMsg / RemoveAll 在删除前同步广播，
+ * 绑定模块监听此事件可清理自身关联数据。
+ */
+struct SendTaskRemovingEvent {
+    uint32_t identifier;
+};
+
 // ============================================================================
 // AnyData 容量计算
 // ============================================================================
@@ -61,6 +72,7 @@ struct CanMsgEvent {
  */
 constexpr std::size_t AppEventMaxSize = eventpp::maxSizeOf<
     CanMsgEvent,
+    SendTaskRemovingEvent,
     std::string
 >();
 

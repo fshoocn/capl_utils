@@ -39,6 +39,10 @@ namespace SendCanMsg {
         VIACaplFunction * capl_callback = nullptr;
     };
 
+    // 内部 API（供其他模块调用，非 CAPL 导出）
+    // 给已注册的报文启动周期发送
+    int32_t BindWithCycle(uint32_t identifier, double period_ms);
+
     // 添加一条周期报文发送任务，支持0.1ms
     int32_t CAPLPASCAL SendCanMsg_AddMsgWithCycle(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF, bool isBRS, const uint8_t* data, uint8_t dataLength, double period_ms);
     // 查询某个id的报文是否存在
