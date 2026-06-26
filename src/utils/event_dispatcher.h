@@ -57,7 +57,7 @@ struct CanMsgEvent {
  * 绑定模块监听此事件可清理自身关联数据。
  */
 struct SendTaskRemovingEvent {
-    uint32_t identifier;
+    uint32_t handle;
 };
 
 // ============================================================================
