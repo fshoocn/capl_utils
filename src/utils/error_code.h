@@ -13,6 +13,8 @@ enum ERROR_CODE_ENUM {
     CAPL_UTILS_EXCEPTION = -2,
     // 缓冲区不足
     CAPL_UTILS_BUFFER_TOO_SMALL = -3,
+    // 空指针
+    CAPL_UTILS_NULL_POINTER = -4,
 
     // 定时器Timer创建失败
     CAPL_UTILS_TIMER_CREATE_FAILED = -10,

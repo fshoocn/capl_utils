@@ -5,10 +5,12 @@
 #ifndef CAPLUTILS_SEND_CAN_MSG_H
 #define CAPLUTILS_SEND_CAN_MSG_H
 #include <cstdint>
+#include <memory>
 
 #include "CCL/cdll.h"
-#include "CCL/VIA.h"
 #include <vector>
+
+#include "capl_function_handle.h"
 
 extern const std::vector<CAPL_DLL_INFO5> Send_Can_Msg_Export_List;
 
@@ -34,9 +36,9 @@ namespace SendCanMsg {
         MsgState state = MsgState::Running;
 
         // remaining_count < 0 表示无限发送 , = 0 代表暂停发送，> 0 代表剩余发送次数
-        uint32_t remaining_count = -1;
+        int32_t remaining_count = -1;
 
-        VIACaplFunction * capl_callback = nullptr;
+        std::unique_ptr<CaplFunctionHandle> capl_callback;
     };
 
     // ─── 内部 API（供其他模块调用，非 CAPL 导出）──────────────────────────────

@@ -9,15 +9,12 @@
 #include <ranges>
 #include <utility>
 
-#include "capl_function_callback.h"
 #include "error_code.h"
 #include "event_dispatcher.h"
 #include "CCL/CCL.h"
 #include "CCL/CCL_Internal.h"
 #include "CCL/VIA_CAN.h"
-
-using CaplUtils::checkCaplFuncParams;
-using CaplUtils::getCaplFunc;
+#include "capl_function_handle.h"
 
 const std::vector<CAPL_DLL_INFO5> Send_Can_Msg_Export_List = {
     {"SendCanMsg_AddMsgWithCycle", reinterpret_cast<CAPL_FARCALL>(SendCanMsg::SendCanMsg_AddMsgWithCycle), CAPL_CONTEXT_ALL,
@@ -113,31 +110,29 @@ namespace SendCanMsg {
     std::map<int32_t, uint32_t> gTimerToHandleMap;   // key: timerID, value: handle
     std::map<std::pair<uint8_t, uint32_t>, uint32_t> gChannelIdToHandleMap;  // key: (channel, identifier), value: handle
 
-    VIACaplFunction* gPreSendCallback = nullptr;  // 全局发送前回调
+    std::unique_ptr<CaplFunctionHandle> gPreSendCallback;  // 全局发送前回调
 
-    void send_msg_callback(VIACaplFunction* capl_callback,uint32 id,uint8_t data[]) {
-        if (capl_callback == nullptr) {return;}
+    void send_msg_callback(const CaplFunctionHandle* capl_callback, uint32 id, uint8_t data[]) {
+        if (capl_callback == nullptr || !capl_callback->valid()) { return; }
         // Prepare the parameters for the call stack of CAPL. The stack grows
         // from top to down, so the first parameter in the parameter list is the last
         // one in memory. CAPL uses also a 32 bit alignment for the parameters.
         // Arrays uses an 8 byte (64 bit DLL: 12 byte) on the stack, 4 Bytes for the number of element,
         // and 4 bytes (64 bit DLL: 8 byte) for the pointer to the array
         uint32 numberOfDatabytes = 64;
-        #ifdef _WIN64
-                uint8 params[32];                           // parameters for call stack, 32 Bytes total (8 bytes per parameter, reverse order of parameters)
-                memcpy(params+24, &controlcode,       1);   // third parameter,                  offset 24, 1 Bytes
-                memcpy(params+16, &numberOfDatabytes, 4);   // second parameter (array size),    offset 16, 4 Bytes
-                memcpy(params+ 8, &databytes,         8);   // second parameter (array pointer), offset  8, 8 Bytes
-                memcpy(params+ 0, &flags,             4);   // first  parameter,                 offset  0, 4 Bytes
-        #else
-                uint8 params[12];                           // parameters for call stack, 16 Bytes total
-                memcpy(params+ 0, &numberOfDatabytes, 4);   // second parameter (array size),    offset  4, 4 Bytes
-                memcpy(params+ 4, &data,         4);   // second parameter (array pointer), offset  8, 4 Bytes
-                memcpy(params+ 8, &id,             4);   // first  parameter,                 offset 12, 4 Bytes
-        #endif
+#ifdef _WIN64
+        uint8 params[24];                           // parameters for call stack, 24 Bytes total (8 bytes per parameter, reverse order of parameters)
+        memcpy(params+ 0, &id,                4);   // first  parameter (dword),                 offset  0, 4 Bytes
+        memcpy(params+ 8, &data,              8);   // second parameter (array pointer, byte[]), offset  8, 8 Bytes
+        memcpy(params+16, &numberOfDatabytes, 4);   // second parameter (array size),            offset 16, 4 Bytes
+#else
+        uint8 params[12];                           // parameters for call stack, 12 Bytes total
+        memcpy(params+ 0, &numberOfDatabytes, 4);   // second parameter (array size),    offset  0, 4 Bytes
+        memcpy(params+ 4, &data,              4);   // second parameter (array pointer), offset  4, 4 Bytes
+        memcpy(params+ 8, &id,                4);   // first  parameter,                 offset  8, 4 Bytes
+#endif
         unsigned int result;
-        // cclPrintf("Calling CaplUtils_SendMsgCallback");
-        capl_callback->Call( &result, params);
+        capl_callback->Call(&result, params);
     }
 
     static int32_t send(CanMsg& can_msg) {
@@ -146,12 +141,12 @@ namespace SendCanMsg {
             return CAPL_UTILS_INVALID_CHANNEL;
         }
 
-        if (gPreSendCallback != nullptr) {
-            send_msg_callback(gPreSendCallback, can_msg.identifier, can_msg.data);
+        if (gPreSendCallback) {
+            send_msg_callback(gPreSendCallback.get(), can_msg.identifier, can_msg.data);
         }
 
-        if (can_msg.capl_callback != nullptr) {
-            send_msg_callback(can_msg.capl_callback, can_msg.identifier, can_msg.data);
+        if (can_msg.capl_callback) {
+            send_msg_callback(can_msg.capl_callback.get(), can_msg.identifier, can_msg.data);
         }
 
         uint8 txReqCount = 0;  // 0 代表无限尝试
@@ -194,7 +189,7 @@ namespace SendCanMsg {
 
     static int32_t registerMsg(uint8_t channel, uint32_t identifier, bool isRTR, bool isFDF,
         bool isBRS, const uint8_t* data, uint8_t dataLength) {
-        if (channel > 32 || dataLength > 64) {
+        if (channel == 0 || channel > 32 || dataLength > 64) {
             return CAPL_UTILS_INVALID_PARAMETER;
         }
         // 检查同一通道内是否存在相同ID的报文
@@ -222,9 +217,10 @@ namespace SendCanMsg {
             memcpy(can_msg.data, data, dataLength);
         }
 
-        gMsgMap[can_msg.handle] = can_msg;
-        gChannelIdToHandleMap[key] = can_msg.handle;
-        return can_msg.handle;
+        uint32_t handle = can_msg.handle;
+        gMsgMap[handle] = std::move(can_msg);
+        gChannelIdToHandleMap[key] = handle;
+        return handle;
     }
 
     // ─── 仅注册（不创建定时器）─────────────────────────────────────────────────
@@ -298,27 +294,10 @@ namespace SendCanMsg {
 
 
     int32_t CAPLPASCAL SendCanMsg_SetPreSendGlobalCallback(const char* callback_func_name) {
-        if (callback_func_name == nullptr) {
-            return CAPL_UTILS_INVALID_PARAMETER;
-        }
-        VIANode* node = nullptr;
-        CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
-        if (node == nullptr) {
-            return CAPL_UTILS_EXCEPTION;
-        }
-        if (gPreSendCallback != nullptr) {
-            node->ReleaseCaplFunction(gPreSendCallback);
-            gPreSendCallback = nullptr;
-        }
-        node->GetCaplFunction(&gPreSendCallback, callback_func_name);
-        if (gPreSendCallback == nullptr) {
-            return CAPL_UTILS_CALLBACK_NOT_FOUND;
-        }
-        if (checkCaplFuncParams(gPreSendCallback, 'V', "DB")) {
+        gPreSendCallback.reset(new CaplFunctionHandle(callback_func_name, 'V', "DB"));
+        if (gPreSendCallback->valid()) {
             return CAPL_UTILS_SUCCESS;
         }
-        node->ReleaseCaplFunction(gPreSendCallback);
-        gPreSendCallback = nullptr;
         return CAPL_UTILS_INVALID_PARAMETER;
     }
 
@@ -414,30 +393,17 @@ namespace SendCanMsg {
         if (callback_func_name == nullptr) return CAPL_UTILS_INVALID_PARAMETER;
         auto it = gMsgMap.find(handle);
         if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
-        VIANode* node = nullptr;
-        CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
-        if (node == nullptr) return CAPL_UTILS_EXCEPTION;
-        if (it->second.capl_callback != nullptr) {
-            node->ReleaseCaplFunction(it->second.capl_callback);
-            it->second.capl_callback = nullptr;
+        it->second.capl_callback.reset(new CaplFunctionHandle(callback_func_name, 'V', "DB"));
+        if (it->second.capl_callback->valid()) {
+            return CAPL_UTILS_SUCCESS;
         }
-        node->GetCaplFunction(&it->second.capl_callback, callback_func_name);
-        if (it->second.capl_callback == nullptr) return CAPL_UTILS_CALLBACK_NOT_FOUND;
-        if (checkCaplFuncParams(it->second.capl_callback, 'V', "DB")) return CAPL_UTILS_SUCCESS;
-        node->ReleaseCaplFunction(it->second.capl_callback);
-        it->second.capl_callback = nullptr;
         return CAPL_UTILS_INVALID_PARAMETER;
     }
 
     int32_t CAPLPASCAL SendCanMsg_ClearMsgCallback(uint32_t handle) {
         auto it = gMsgMap.find(handle);
         if (it == gMsgMap.end()) return CAPL_UTILS_MSG_NOT_FOUND;
-        if (it->second.capl_callback != nullptr) {
-            VIANode* node = nullptr;
-            CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
-            if (node != nullptr) node->ReleaseCaplFunction(it->second.capl_callback);
-            it->second.capl_callback = nullptr;
-        }
+        it->second.capl_callback.reset();
         return CAPL_UTILS_SUCCESS;
     }
 
@@ -453,11 +419,7 @@ namespace SendCanMsg {
             cclTimerCancel(msg.timer_id);
             gTimerToHandleMap.erase(msg.timer_id);
         }
-        if (msg.capl_callback != nullptr) {
-            VIANode* node = nullptr;
-            CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
-            if (node != nullptr) node->ReleaseCaplFunction(msg.capl_callback);
-        }
+        // unique_ptr capl_callback 在 gMsgMap.erase 时自动析构
         gChannelIdToHandleMap.erase(std::make_pair(msg.channel, msg.identifier));
         gMsgMap.erase(it);
         return CAPL_UTILS_SUCCESS;
@@ -465,16 +427,12 @@ namespace SendCanMsg {
 
     int32_t CAPLPASCAL SendCanMsg_RemoveAll() {
         // 广播删除前事件（此时所有任务仍存在）
-        for (const auto& [handle, msg] : gMsgMap) {
+        for (const auto &handle: gMsgMap | std::views::keys) {
             dispatchEvent(AppEvent::SendTaskRemoving, SendTaskRemovingEvent{handle});
         }
-        VIANode* node = nullptr;
-        CANalyzerCANoeCLibrary::cclGetVIAService()->GetCurrentNode(&node);
-        for (const auto &msg: gMsgMap | std::views::values) {
+        for (auto &msg: gMsgMap | std::views::values) {
             if (msg.timer_id >= 0) cclTimerCancel(msg.timer_id);
-            if (msg.capl_callback != nullptr && node != nullptr) {
-                node->ReleaseCaplFunction(msg.capl_callback);
-            }
+            // unique_ptr capl_callback 在 gMsgMap.clear() 时自动析构
         }
         gMsgMap.clear();
         gTimerToHandleMap.clear();
