@@ -1,4 +1,4 @@
-//
+ï»¿//
 // Created by fanshuhua on 2026/6/30.
 //
 
@@ -27,17 +27,17 @@ const std::vector<CAPL_DLL_INFO5> File_Utils_Export_List = {
 
 namespace FileUtils {
 
-    // glob Í¨Åä·û×ªÕıÔò±í´ïÊ½
+    // glob é€šé…ç¬¦è½¬æ­£åˆ™è¡¨è¾¾å¼
     static std::string globToRegex(const char* glob) {
         std::string regex;
         regex.reserve(std::strlen(glob) * 2);
-        regex += '^';  // Æ¥Åä¿ªÍ·
+        regex += '^';  // åŒ¹é…å¼€å¤´
         for (const char* p = glob; *p; ++p) {
             switch (*p) {
-                case '*': regex += ".*"; break;      // * ¡ú Æ¥ÅäÈÎÒâ×Ö·û
-                case '?': regex += '.'; break;       // ? ¡ú Æ¥Åäµ¥¸ö×Ö·û
-                case '.': regex += "\\."; break;     // . ¡ú ×ªÒå
-                case '\\': regex += "\\\\"; break;   // \ ¡ú ×ªÒå
+                case '*': regex += ".*"; break;      // * â†’ åŒ¹é…ä»»æ„å­—ç¬¦
+                case '?': regex += '.'; break;       // ? â†’ åŒ¹é…å•ä¸ªå­—ç¬¦
+                case '.': regex += "\\."; break;     // . â†’ è½¬ä¹‰
+                case '\\': regex += "\\\\"; break;   // \ â†’ è½¬ä¹‰
                 case '+': regex += "\\+"; break;
                 case '^': regex += "\\^"; break;
                 case '$': regex += "\\$"; break;
@@ -51,7 +51,7 @@ namespace FileUtils {
                 default:  regex += *p; break;
             }
         }
-        regex += '$';  // Æ¥Åä½áÎ²
+        regex += '$';  // åŒ¹é…ç»“å°¾
         return regex;
     }
 
@@ -93,10 +93,10 @@ namespace FileUtils {
     int32_t CAPLPASCAL FileUtils_FindByGlob(const char* directory, const char* pattern, uint32_t recursive) {
         if (directory == nullptr || pattern == nullptr) return CAPL_UTILS_INVALID_PARAMETER;
 
-        // ½« glob ×ª»»ÎªÕıÔò±í´ïÊ½
+        // å°† glob è½¬æ¢ä¸ºæ­£åˆ™è¡¨è¾¾å¼
         const std::string regexPattern = globToRegex(pattern);
 
-        // ¸´ÓÃ FindByRegex µÄÂß¼­
+        // å¤ç”¨ FindByRegex çš„é€»è¾‘
         return FileUtils_FindByRegex(directory, regexPattern.c_str(), recursive);
     }
 
