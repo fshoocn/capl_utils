@@ -40,10 +40,29 @@ add_library(CaplUtils SHARED
 )
 target_include_directories(CaplUtils PUBLIC ${INCLUDE_DIRS})
 
-# 收集第三方库
-file(GLOB_RECURSE LIB_FILES
-        "lib/**/*.lib"
+# 根据目标指针宽度选择对应架构的第三方库，避免同时链接 win32 和 x64 库
+if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(ARCH_LIB_DIR "${CMAKE_SOURCE_DIR}/lib/x64")
+    set(ARCH_NAME "x64")
+elseif (CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(ARCH_LIB_DIR "${CMAKE_SOURCE_DIR}/lib/win32")
+    set(ARCH_NAME "win32")
+else ()
+    message(FATAL_ERROR "Unsupported target architecture: ${CMAKE_SIZEOF_VOID_P}-byte pointers")
+endif ()
+
+set_target_properties(CaplUtils PROPERTIES
+        OUTPUT_NAME "CaplUtils_${ARCH_NAME}"
 )
+
+file(GLOB_RECURSE LIB_FILES CONFIGURE_DEPENDS
+        "${ARCH_LIB_DIR}/*.lib"
+)
+if (NOT LIB_FILES)
+    message(FATAL_ERROR "No libraries found for target architecture in ${ARCH_LIB_DIR}")
+endif ()
+
+message(STATUS "Using ${ARCH_NAME} libraries from ${ARCH_LIB_DIR}")
 if (MSVC)
     # 源文件使用 UTF-8 编码，避免中文注释导致 C4819 警告和解析失败
     add_compile_options(/utf-8)
