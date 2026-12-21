@@ -55,12 +55,16 @@ std::string to_hex(const ByteArray& bytes)
 }
 
 // ---------------------------------------------------------------------------
-// AES-CBC
+// AES-CBC with PKCS#7 padding
 // ---------------------------------------------------------------------------
-ByteArray aes_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
-                      const uint8_t* key, std::size_t key_len,
-                      const uint8_t* iv, std::size_t iv_len)
+ByteArray aes_cbc_pkcs7_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
+                                const uint8_t* key, std::size_t key_len,
+                                const uint8_t* iv, std::size_t iv_len)
 {
+    // AES-128/192/256
+    if ((key_len != 16 && key_len != 24 && key_len != 32) || iv_len != AES::BLOCKSIZE)
+        throw std::invalid_argument("AES-CBC requires a 16/24/32-byte key and a 16-byte IV");
+
     const std::string plaintext_s = BytesToString(plaintext, plaintext_len);
     const std::string key_s = BytesToString(key, key_len);
     const std::string iv_s = BytesToString(iv, iv_len);
@@ -76,10 +80,16 @@ ByteArray aes_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
     return StringToBytes(ciphertext);
 }
 
-ByteArray aes_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
-                      const uint8_t* key, std::size_t key_len,
-                      const uint8_t* iv, std::size_t iv_len)
+ByteArray aes_cbc_pkcs7_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
+                                const uint8_t* key, std::size_t key_len,
+                                const uint8_t* iv, std::size_t iv_len)
 {
+    // AES-128/192/256
+    if ((key_len != 16 && key_len != 24 && key_len != 32) || iv_len != AES::BLOCKSIZE)
+        throw std::invalid_argument("AES-CBC requires a 16/24/32-byte key and a 16-byte IV");
+    if (ciphertext_len == 0 || ciphertext_len % AES::BLOCKSIZE != 0)
+        throw std::invalid_argument("AES-CBC ciphertext must contain complete blocks");
+
     const std::string ciphertext_s = BytesToString(ciphertext, ciphertext_len);
     const std::string key_s = BytesToString(key, key_len);
     const std::string iv_s = BytesToString(iv, iv_len);
@@ -92,6 +102,55 @@ ByteArray aes_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
     StringSource ss(ciphertext_s, true,
         new StreamTransformationFilter(dec,
             new StringSink(recovered)));
+    return StringToBytes(recovered);
+}
+
+// ---------------------------------------------------------------------------
+// AES-128-CBC with ISO/IEC 9797-1 Method 2 padding
+// ---------------------------------------------------------------------------
+ByteArray aes128_cbc_iso9797_m2_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
+                                       const uint8_t* key, std::size_t key_len,
+                                       const uint8_t* iv, std::size_t iv_len)
+{
+    if (key_len != AES::DEFAULT_KEYLENGTH || iv_len != AES::BLOCKSIZE)
+        throw std::invalid_argument("AES-128-CBC requires a 16-byte key and IV");
+
+    const std::string plaintext_s = BytesToString(plaintext, plaintext_len);
+    const std::string key_s = BytesToString(key, key_len);
+    const std::string iv_s = BytesToString(iv, iv_len);
+
+    std::string ciphertext;
+    CBC_Mode<AES>::Encryption enc;
+    enc.SetKeyWithIV(
+        reinterpret_cast<const byte*>(key_s.data()), key_s.size(),
+        reinterpret_cast<const byte*>(iv_s.data()));
+    StringSource ss(plaintext_s, true,
+        new StreamTransformationFilter(enc, new StringSink(ciphertext),
+            BlockPaddingSchemeDef::ONE_AND_ZEROS_PADDING));
+    return StringToBytes(ciphertext);
+}
+
+ByteArray aes128_cbc_iso9797_m2_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
+                                       const uint8_t* key, std::size_t key_len,
+                                       const uint8_t* iv, std::size_t iv_len)
+{
+    if (key_len != AES::DEFAULT_KEYLENGTH || iv_len != AES::BLOCKSIZE)
+        throw std::invalid_argument("AES-128-CBC requires a 16-byte key and IV");
+    if (ciphertext_len == 0 || ciphertext_len % AES::BLOCKSIZE != 0)
+        throw std::invalid_argument("AES-CBC ciphertext must contain complete blocks");
+
+    const std::string ciphertext_s = BytesToString(ciphertext, ciphertext_len);
+    const std::string key_s = BytesToString(key, key_len);
+    const std::string iv_s = BytesToString(iv, iv_len);
+
+    std::string recovered;
+    CBC_Mode<AES>::Decryption dec;
+    dec.SetKeyWithIV(
+        reinterpret_cast<const byte*>(key_s.data()), key_s.size(),
+        reinterpret_cast<const byte*>(iv_s.data()));
+    StringSource ss(ciphertext_s, true,
+        new StreamTransformationFilter(dec, new StringSink(recovered),
+            BlockPaddingSchemeDef::ONE_AND_ZEROS_PADDING));
     return StringToBytes(recovered);
 }
 

@@ -9,13 +9,21 @@ using ByteArray = std::vector<uint8_t>;
 // 将原始字节数据转换为小写十六进制字符串
 std::string to_hex(const ByteArray& bytes);
 
-// AES-CBC
-ByteArray aes_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
+// AES-CBC (PKCS#7 padding), key 16/24/32 bytes (AES-128/192/256)
+ByteArray aes_cbc_pkcs7_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
 					  const uint8_t* key, std::size_t key_len,
 					  const uint8_t* iv, std::size_t iv_len);
-ByteArray aes_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
+ByteArray aes_cbc_pkcs7_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
 					  const uint8_t* key, std::size_t key_len,
 					  const uint8_t* iv, std::size_t iv_len);
+
+// AES-128-CBC (ISO/IEC 9797-1 Method 2 padding), key/iv 16 bytes
+ByteArray aes128_cbc_iso9797_m2_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,
+									   const uint8_t* key, std::size_t key_len,
+									   const uint8_t* iv, std::size_t iv_len);
+ByteArray aes128_cbc_iso9797_m2_decrypt(const uint8_t* ciphertext, std::size_t ciphertext_len,
+									   const uint8_t* key, std::size_t key_len,
+									   const uint8_t* iv, std::size_t iv_len);
 
 // AES-ECB
 ByteArray aes_ecb_encrypt(const uint8_t* plaintext, std::size_t plaintext_len,

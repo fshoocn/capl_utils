@@ -27,13 +27,25 @@ CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoSha256(const uint8_t* input, unsigne
 CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoMd5(const uint8_t* input, unsigned long inputSize,
                           uint8_t* outBytes, unsigned long outSize);
 
-CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoAesCbcEncrypt(const uint8_t* plaintext, unsigned long plaintextSize,
+CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoAesCbcPkcs7Encrypt(const uint8_t* plaintext, unsigned long plaintextSize,
                                     const uint8_t* key, unsigned long keySize,
                                     const uint8_t* iv, unsigned long ivSize,
                                     uint8_t* outBytes,
                                     unsigned long outSize);
 
-CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoAesCbcDecrypt(const uint8_t* ciphertext, unsigned long ciphertextSize,
+CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoAesCbcPkcs7Decrypt(const uint8_t* ciphertext, unsigned long ciphertextSize,
+                                    const uint8_t* key, unsigned long keySize,
+                                    const uint8_t* iv, unsigned long ivSize,
+                                    uint8_t* outBytes,
+                                    unsigned long outSize);
+
+CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoAes128CbcIso9797M2Encrypt(const uint8_t* plaintext, unsigned long plaintextSize,
+                                    const uint8_t* key, unsigned long keySize,
+                                    const uint8_t* iv, unsigned long ivSize,
+                                    uint8_t* outBytes,
+                                    unsigned long outSize);
+
+CryptoErrorCode CAPLEXPORT CAPLPASCAL CryptoAes128CbcIso9797M2Decrypt(const uint8_t* ciphertext, unsigned long ciphertextSize,
                                     const uint8_t* key, unsigned long keySize,
                                     const uint8_t* iv, unsigned long ivSize,
                                     uint8_t* outBytes,
